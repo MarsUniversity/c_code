@@ -1,14 +1,14 @@
+#include <fcntl.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include <fcntl.h>
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <syslog.h>
 #include <unistd.h>
 
 #define PID_FILE "/tmp/my_daemon.pid"
- 
+
 void create_pid_file() {
   FILE *f = fopen(PID_FILE, "w");
   if (f == NULL) {
@@ -65,7 +65,7 @@ void daemonize() {
   if ((chdir("/")) < 0) {
     exit(EXIT_FAILURE);
   }
-  
+
   create_pid_file();
 
   // 7. Close out the standard file descriptors

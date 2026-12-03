@@ -1,10 +1,10 @@
+#include "common.h"
+#include <errno.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <sys/time.h> // gettimeofday()
 #include <time.h>     // linux clock_gettime()
 #include <unistd.h>   // usleep
-#include <errno.h>
-#include "common.h"
 
 // Pi Pico returns time in micro seconds (usec, 1E-6 sec) so keep everything
 // in the same range.
@@ -19,9 +19,9 @@
 // | usec [hrs] | 5124095576 | 1.193      |
 
 #if __C23__
-  constexpr uint64_t U1E3 = 1'000;         // msec
-  constexpr uint64_t U1E6 = 1'000'000;     // usec
-  constexpr uint64_t U1E9 = 1'000'000'000; // nsec
+constexpr uint64_t U1E3 = 1'000;         // msec
+constexpr uint64_t U1E6 = 1'000'000;     // usec
+constexpr uint64_t U1E9 = 1'000'000'000; // nsec
 #else
   #define U1E3 1000
   #define U1E6 1000000
@@ -68,7 +68,7 @@ static void sleep_base(const uint32_t usec) {
   usleep(usec);
 }
 
-static void sleep_base2(uint32_t sec, uint32_t nsec){
+static void sleep_base2(uint32_t sec, uint32_t nsec) {
   // const uint32_t subsec = usec % U1E6;
   // const uint32_t sec = (usec - subsec) / U1E6;
 
@@ -77,10 +77,9 @@ static void sleep_base2(uint32_t sec, uint32_t nsec){
 
   if (nanosleep(&req, &rem) == -1) {
     if (errno == EINTR) {
-        printf("Interrupted. Remaining time: %ld seconds, %ld nanoseconds\n", rem.tv_sec, rem.tv_nsec);
-    }
-    else {
-        perror("nanosleep failed");
+      printf("Interrupted. Remaining time: %ld seconds, %ld nanoseconds\n", rem.tv_sec, rem.tv_nsec);
+    } else {
+      perror("nanosleep failed");
     }
   }
 }
@@ -89,18 +88,14 @@ void sleep_ms(uint32_t msec) {
   // sleep_base2(U1E3 * msec);
   // sleep_base2((msec / U1E3), (U1E6 * msec) % U1E9);
 
-  uint32_t sec = msec / U1E3;
+  uint32_t sec  = msec / U1E3;
   uint32_t nsec = (U1E6 * msec) % U1E9;
   sleep_base2(sec, nsec);
 }
 
-void sleep_us(uint32_t usec) {
-  sleep_base(usec);
-}
+void sleep_us(uint32_t usec) { sleep_base(usec); }
 
-void sleep_sec(uint32_t sec) {
-  sleep(sec);
-}
+void sleep_sec(uint32_t sec) { sleep(sec); }
 
 void sleep_test(const uint32_t duration) {
   uint64_t start, stop;
