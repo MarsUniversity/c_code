@@ -2,18 +2,6 @@
 
 A place to store some snippets of C code.
 
-## Standard C Stuff
-- `colors.c`: bash terminal colors
-- `daemon.c`: process that runs in the background
-- `linked_list.c`
-- `signals.c`: signals like interrupt from crtl-c
-- `time.c`: nicer time functions like `sleep_ms()`
-- `udp.c`: networking using UDP
-- `x-macro.c`: C preprocessor macro fun! :P
-
-## `libuv` Stuff
-- `tcp-echo-server.c`
-
 ## Misc Stuff
 
 Remove `.DS_Store` from git:
@@ -21,6 +9,12 @@ Remove `.DS_Store` from git:
 ```
 find . -name .DS_Store -print0 | xargs -0 git rm -f --ignore-unmatch   
 ```
+
+## Cool Libs
+
+- [libuv that powers Nodejs](https://libuv.org/)
+- [Smart Template Containers](https://github.com/stclib/STC)
+- [Nothings single header file stb](https://github.com/nothings/stb)
 
 # MIT License
 

@@ -1,3 +1,4 @@
+// echo "hello" | nc 127.0.0.1 7000
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -7,6 +8,70 @@
 #define DEFAULT_PORT    7000
 #define DEFAULT_BACKLOG 128
 
+// Dev -------------------------------------------
+
+#define BUFFER_NUM 10
+#define BUFFER_SIZE 64
+
+typedef struct {
+  char buffer_space[BUFFER_NUM * BUFFER_SIZE];
+  char *ptrs[BUFFER_NUM];
+  // uv_buf_t ptrs[BUFFER_NUM];
+  bool free[BUFFER_NUM];
+  uint16_t num_free;
+} buffers_t;
+static buffers_t gbuf;
+
+void buffer_init(buffers_t *buf) {
+  for (int i=0; i<BUFFER_NUM; ++i) {
+    buf->ptrs[i] = buf->buffer_space + i * BUFFER_SIZE;
+    // buf->ptrs[i].base = buf->buffer_space + i * BUFFER_SIZE;
+    // buf->ptrs[i].len = BUFFER_SIZE;
+    buf->free[i] = true;
+  }
+  buf->num_free = BUFFER_NUM;
+}
+
+char* buffer_malloc(buffers_t *buf) {
+  if (buf->num_free == 0) return NULL;
+
+  for (int i=0; i<BUFFER_NUM; ++i) {
+    if (buf->free[i] == true) {
+      buf->free[i] = false;
+      buf->num_free += -1;
+      printf("buffer_malloc() num_free=%u\n", buf->num_free);
+      return buf->ptrs[i];
+    }
+  }
+
+  return NULL;
+}
+
+int buffer_free(buffers_t *buf, char *ptr) {
+  if (buf->num_free == BUFFER_NUM) return -1; // error: none used yet
+
+  for (int i=0; i<BUFFER_NUM; ++i) {
+    if (buf->ptrs[i] == ptr) {
+      buf->free[i] = true;
+      buf->num_free += 1;
+      memset(buf->ptrs[i], 0, BUFFER_SIZE);
+      printf("buffer_free() num_free=%u\n", buf->num_free);
+      ///////////////////////////
+      // defrag free pointers?
+      ///////////////////////////
+      return 0; // success
+    }
+  }
+
+  printf("FAIL: buffer_free() num_free=%u\n", buf->num_free);
+
+  return -1; // couldn't find matching buffer
+}
+
+//------------------------------------------------
+
+static uv_tcp_t sclient;
+
 uv_loop_t *loop;
 struct sockaddr_in addr;
 
@@ -15,20 +80,29 @@ typedef struct {
   uv_buf_t buf;
 } write_req_t;
 
-void free_write_req(uv_write_t *req) {
-  write_req_t *wr = (write_req_t *)req;
-  free(wr->buf.base);
-  free(wr);
-}
+// static char buffer[10][64];
+static uv_tcp_t clients[10];
+static write_req_t sreq[10];
+
+// void free_write_req(uv_write_t *req) {
+//   write_req_t *wr = (write_req_t *)req;
+//   free(wr->buf.base);
+//   free(wr);
+// }
 
 void alloc_buffer(uv_handle_t *handle, size_t suggested_size, uv_buf_t *buf) {
-  buf->base = (char *)malloc(suggested_size);
-  buf->len  = suggested_size;
+  // buf->base = (char *)malloc(suggested_size);
+  // buf->len  = suggested_size;
+  // buf->base = buffer[0];
+  // buf->len = 64;
+
+  buf->base = buffer_malloc(&gbuf);
+  buf->len = BUFFER_SIZE;
 }
 
 void on_close(uv_handle_t *handle) {
-  // free(handle);
-  handle = nullptr;
+  // free(handle); // free client?
+  // handle = nullptr;
   printf("on_close\n");
 }
 
@@ -36,14 +110,17 @@ void echo_write(uv_write_t *req, int status) {
   if (status) {
     fprintf(stderr, "Write error %s\n", uv_strerror(status));
   }
-  free_write_req(req);
+  // free_write_req(req);
+
+  write_req_t *wr = (write_req_t *)req;
+  buffer_free(&gbuf, wr->buf.base);
 }
 
 void echo_read(uv_stream_t *client, ssize_t nread, const uv_buf_t *buf) {
   if (nread > 0) {
     // write_req_t *req = (write_req_t *)malloc(sizeof(write_req_t));
-    write_req_t sreq;
-    write_req_t *req = &sreq;
+    // write_req_t sreq;
+    write_req_t *req = &sreq[0];
     req->buf         = uv_buf_init(buf->base, nread);
     uv_write((uv_write_t *)req, client, &req->buf, 1, echo_write);
     printf("nread: %lu\n", nread);
@@ -56,7 +133,8 @@ void echo_read(uv_stream_t *client, ssize_t nread, const uv_buf_t *buf) {
     uv_close((uv_handle_t *)client, on_close);
   }
 
-  free(buf->base);
+  // free(buf->base); // free buffer
+  buffer_free(&gbuf, buf->base);
 }
 
 void on_new_connection(uv_stream_t *server, int status) {
@@ -71,9 +149,9 @@ void on_new_connection(uv_stream_t *server, int status) {
 #if 0
   uv_tcp_t *client = (uv_tcp_t *)malloc(sizeof(uv_tcp_t));
 #else
-  static uv_tcp_t sclient;
-  uv_tcp_t *client = &sclient;
+  uv_tcp_t *client = &clients[0];
 #endif
+
 
   uv_tcp_init(loop, client);
   if (uv_accept(server, (uv_stream_t *)client) == 0) {
@@ -84,6 +162,9 @@ void on_new_connection(uv_stream_t *server, int status) {
 }
 
 int main() {
+  buffer_init(&gbuf);
+
+  int err = 0;
   loop = uv_default_loop();
 
   uv_tcp_t server;
@@ -92,9 +173,8 @@ int main() {
   uv_ip4_addr(DEFAULT_ADDR, DEFAULT_PORT, &addr);
 
   uv_tcp_bind(&server, (const struct sockaddr *)&addr, 0);
-  int r = uv_listen((uv_stream_t *)&server, DEFAULT_BACKLOG, on_new_connection);
-  if (r) {
-    fprintf(stderr, "Listen error %s\n", uv_strerror(r));
+  if  ((err = uv_listen((uv_stream_t *)&server, DEFAULT_BACKLOG, on_new_connection)) != 0) {
+    fprintf(stderr, "Listen error %s\n", uv_strerror(err));
     return 1;
   }
   return uv_run(loop, UV_RUN_DEFAULT);

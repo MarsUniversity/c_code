@@ -7,6 +7,9 @@ list(APPEND apps
     linked_list
     udp
     daemon
+    free_list
+    free_list_generic
+    constr_destr
 )
 
 foreach(name ${apps})

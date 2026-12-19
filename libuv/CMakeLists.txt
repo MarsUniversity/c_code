@@ -2,6 +2,7 @@
 list(APPEND apps
     test
     tcp-echo-server
+    tcp-echo-server-free-list
 )
 
 find_package(libuv REQUIRED)
